@@ -43,6 +43,8 @@ Reads the content of a file by its ID. Works on any file regardless of archive s
 
 **Parameters:**
 - `id` — the GUID returned by `list_files`
+- `startLine` *(optional, text files)* — the first line to return, counting from 1. Default 1.
+- `lineCount` *(optional, text files)* — how many lines to return at most. Default: to the end of the file.
 
 **Returns** — depends on the file's type:
 
