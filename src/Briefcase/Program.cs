@@ -199,6 +199,7 @@ builder.Services
     .WithTools<ReadFileTool>()
     .WithTools<CreateFileTool>()
     .WithTools<UpdateFileTool>()
+    .WithTools<EditFileTool>()
     .WithTools<SearchFilesTool>()
     .WithTools<ReindexTool>()
     .WithTools<CreateProjectTool>()

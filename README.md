@@ -25,7 +25,7 @@ Agents are able to search, read, create, and update the files made available thr
   C:\docs\notes.txt  ───►  briefcase://file/{guid}  ───►   list_files
   C:\docs\report.md  ───►  briefcase://file/{guid}  ───►   read_file
   D:\shared\data.csv ───►  briefcase://file/{guid}  ───►   (notifications)
-                           briefcase://file/{guid}  ◄───   create_file / update_file
+                           briefcase://file/{guid}  ◄───   create_file / update_file / edit_file
 ```
 
 1. You tell The Briefcase which directories to watch via the `BRIEFCASE_PATHS` environment variable.
@@ -54,6 +54,7 @@ See [Tools Reference](docs/tools.md) for full parameter and return-value details
 - `read_file` — retrieve a file's content by its GUID (images are returned as MCP image content)
 - `create_file` — write a new file into The Briefcase (text, or base64 for binary files)
 - `update_file` — replace the full content of an existing file (text, or base64 for binary files)
+- `edit_file` — change parts of a text file by replacing exact text, without sending the rest
 - `search_files` — search files by name, content, or both; supports archive filtering
 - `archive_file` — soft-hide a file from listings and searches; file remains readable by ID
 - `unarchive_file` — restore an archived file to active status
@@ -78,7 +79,7 @@ The Briefcase also runs a local-only web UI (bound to `127.0.0.1`, never reachab
 
 The viewer adapts to the file type: Markdown is rendered (relative links and images that point at other Briefcase files work), code is syntax-highlighted, CSV/TSV files are shown as a table, other text is shown as-is, images, PDFs, audio and video are displayed inline, and anything else gets a "can't be previewed" card. Every file can be downloaded, opened in its default desktop application, or revealed in Explorer / Finder / your Linux file manager ("Show in folder"). These actions run on the machine hosting The Briefcase — which is your own desktop, since the web UI only listens on `127.0.0.1`. "Open in default app" is never offered for executables and scripts (`.exe`, `.bat`, `.ps1`, `.sh`, `.command`, `.app`, ...), because the OS default action for those is to run them; the list is configurable via `BRIEFCASE_OPEN_BLOCKED_EXTENSIONS`.
 
-Create and edit are only offered for text-based files whose extension is on the editable whitelist (`.md`, `.txt`, `.json` by default; configurable via `BRIEFCASE_EDITABLE_EXTENSIONS`) — other file types stay view-only in the browser. This whitelist only affects the web UI; agents can `create_file`/`update_file` any file regardless of extension, using `encoding: "base64"` for binary files such as images. If an agent updates a file while it's open for editing in the browser, the agent's change wins — saving from the browser is rejected with a conflict message rather than overwriting it.
+Create and edit are only offered for text-based files whose extension is on the editable whitelist (`.md`, `.txt`, `.json` by default; configurable via `BRIEFCASE_EDITABLE_EXTENSIONS`) — other file types stay view-only in the browser. This whitelist only affects the web UI; agents can `create_file`/`update_file`/`edit_file` any file regardless of extension, using `encoding: "base64"` for binary files such as images. If an agent updates a file while it's open for editing in the browser, the agent's change wins — saving from the browser is rejected with a conflict message rather than overwriting it.
 
 > The web UI's static assets require a **published** build (`dotnet publish`) — see [Setup](#setup). Running via `dotnet run` or a raw `dotnet build` output serves the page but leaves it non-interactive.
 

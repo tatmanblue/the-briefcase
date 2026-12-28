@@ -34,11 +34,17 @@ internal class ReadFileTool
         "Text files (kind 'markdown' or 'text', and SVG images) return their text in 'content'. " +
         "PNG, JPEG, GIF and WebP images are returned as image content alongside the metadata; audio files as audio content. " +
         "Other binary files (PDFs, archives, ...) return metadata only, with contentOmitted set to true. " +
+        "For a long text file, pass startLine and/or lineCount to get only those lines; the result then also has startLine, endLine and totalLines. " +
         "Files over the server's size limit also return metadata only, with contentOmitted set to true and a note giving the limit. " +
         "Use list_files to discover available file IDs.")]
     public CallToolResult ReadFile(
-        [Description("The file ID (GUID) returned by list_files.")] Guid id)
+        [Description("The file ID (GUID) returned by list_files.")] Guid id,
+        [Description("Text files only: the first line to return, counting from 1. Default 1.")] int? startLine = null,
+        [Description("Text files only: how many lines to return at most. Default: to the end of the file.")] int? lineCount = null)
     {
+        if (startLine < 1 || lineCount < 1)
+            return Json(new { error = "startLine and lineCount must be 1 or more." });
+
         var entry = registry.GetById(id);
         if (entry is null)
             return Json(new { error = $"No file found with ID '{id}'." });
@@ -69,6 +75,25 @@ internal class ReadFileTool
             if (fileType.IsTextBased)
             {
                 var content = File.ReadAllText(entry.AbsolutePath);
+                if (startLine.HasValue || lineCount.HasValue)
+                {
+                    var first = startLine ?? 1;
+                    var (part, endLine, totalLines) = TextEditor.GetLines(content, first, lineCount);
+                    return Json(new
+                    {
+                        id = entry.Id,
+                        name = entry.Name,
+                        size = info.Length,
+                        lastModified = info.LastWriteTimeUtc,
+                        mimeType = fileType.MimeType,
+                        kind = fileType.KindName,
+                        startLine = first,
+                        endLine,
+                        totalLines,
+                        content = part
+                    });
+                }
+
                 return Json(new
                 {
                     id = entry.Id,

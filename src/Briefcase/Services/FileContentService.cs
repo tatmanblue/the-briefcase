@@ -17,6 +17,11 @@ public class FileContentService
     private readonly ProjectRegistry projectRegistry;
     private readonly AppSettings settings;
     private readonly FileTypeClassifier classifier;
+    private readonly long? maxReadBytes;
+
+    // Held while an existing file is changed, so one agent's write can't land between another's read
+    // and write in EditFile.
+    private readonly Lock writeLock = new();
 
     public FileContentService(FileRegistry registry, ProjectRegistry projectRegistry, AppSettings settings, FileTypeClassifier classifier)
     {
@@ -24,6 +29,7 @@ public class FileContentService
         this.projectRegistry = projectRegistry;
         this.settings = settings;
         this.classifier = classifier;
+        maxReadBytes = AppSettings.ToByteLimit(settings.ReadMaxKb);
     }
 
     // Parses the MCP 'encoding' argument. Null/empty means text, matching the pre-encoding behavior.
@@ -61,20 +67,72 @@ public class FileContentService
         if (contentError != null)
             return new UpdateFileResult(false, contentError, false, null, null, null, null);
 
-        if (ifUnmodifiedSinceUtc.HasValue && File.GetLastWriteTimeUtc(entry.AbsolutePath) != ifUnmodifiedSinceUtc.Value)
-            return new UpdateFileResult(false, $"File '{entry.Name}' was changed since it was loaded and cannot be saved.", true, null, null, null, null);
-
-        try
+        lock (writeLock)
         {
-            Write(entry.AbsolutePath, content, bytes);
-        }
-        catch (Exception ex)
-        {
-            return new UpdateFileResult(false, $"Failed to write file '{entry.Name}': {ex.Message}", false, null, null, null, null);
-        }
+            if (ifUnmodifiedSinceUtc.HasValue && File.GetLastWriteTimeUtc(entry.AbsolutePath) != ifUnmodifiedSinceUtc.Value)
+                return new UpdateFileResult(false, $"File '{entry.Name}' was changed since it was loaded and cannot be saved.", true, null, null, null, null);
 
-        var info = new FileInfo(entry.AbsolutePath);
-        return new UpdateFileResult(true, null, false, entry.Id, entry.Name, info.Length, info.LastWriteTimeUtc);
+            try
+            {
+                Write(entry.AbsolutePath, content, bytes);
+            }
+            catch (Exception ex)
+            {
+                return new UpdateFileResult(false, $"Failed to write file '{entry.Name}': {ex.Message}", false, null, null, null, null);
+            }
+
+            var info = new FileInfo(entry.AbsolutePath);
+            return new UpdateFileResult(true, null, false, entry.Id, entry.Name, info.Length, info.LastWriteTimeUtc);
+        }
+    }
+
+    // Replaces parts of a text file (edit_file). All edits succeed or nothing is written, and the
+    // file keeps its encoding and line endings. ifUnmodifiedSinceUtc works as in UpdateFile.
+    public EditFileResult EditFile(Guid id, IReadOnlyList<TextEdit> edits, DateTime? ifUnmodifiedSinceUtc = null)
+    {
+        static EditFileResult Fail(string error, bool conflict = false) => new(false, error, conflict, null, null, null, null, 0);
+
+        var entry = registry.GetById(id);
+        if (entry is null)
+            return Fail($"No file found with ID '{id}'.");
+
+        if (!File.Exists(entry.AbsolutePath))
+            return Fail($"File '{entry.Name}' is registered but no longer exists on disk.");
+
+        if (edits.Count == 0)
+            return Fail("No edits were given.");
+
+        var fileType = classifier.Classify(entry.Name, entry.AbsolutePath);
+        if (!fileType.IsTextBased)
+            return Fail($"'{entry.Name}' is a binary file ({fileType.MimeType}) and cannot be edited as text. Replace it with update_file.");
+
+        lock (writeLock)
+        {
+            try
+            {
+                if (new FileInfo(entry.AbsolutePath).Length > maxReadBytes)
+                    return Fail($"File '{entry.Name}' is larger than the server's read limit ({maxReadBytes} bytes) and cannot be edited.");
+
+                if (ifUnmodifiedSinceUtc.HasValue && File.GetLastWriteTimeUtc(entry.AbsolutePath) != ifUnmodifiedSinceUtc.Value)
+                    return Fail($"File '{entry.Name}' was changed since it was read. Read it again before editing.", conflict: true);
+
+                if (TextEditor.Decode(File.ReadAllBytes(entry.AbsolutePath)) is not var (text, encoding))
+                    return Fail($"File '{entry.Name}' is not UTF-8 or marked as UTF-16/32, so it cannot be edited safely. Replace it with update_file.");
+
+                var (newText, replacements, error) = TextEditor.Apply(text, edits);
+                if (newText is null)
+                    return Fail($"{error} Nothing was changed.");
+
+                File.WriteAllBytes(entry.AbsolutePath, TextEditor.Encode(newText, encoding));
+
+                var info = new FileInfo(entry.AbsolutePath);
+                return new EditFileResult(true, null, false, entry.Id, entry.Name, info.Length, info.LastWriteTimeUtc, replacements);
+            }
+            catch (Exception ex)
+            {
+                return Fail($"Failed to edit file '{entry.Name}': {ex.Message}");
+            }
+        }
     }
 
     public CreateFileResult CreateFile(string name, string content, Guid? projectId = null, ContentEncoding encoding = ContentEncoding.Text)
@@ -151,5 +209,7 @@ public class FileContentService
 }
 
 public record UpdateFileResult(bool Success, string? Error, bool Conflict, Guid? Id, string? Name, long? Size, DateTime? LastModifiedUtc);
+
+public record EditFileResult(bool Success, string? Error, bool Conflict, Guid? Id, string? Name, long? Size, DateTime? LastModifiedUtc, int Replacements);
 
 public record CreateFileResult(bool Success, string? Error, Guid? Id, string? Name, long? Size, DateTime? LastModifiedUtc, Guid? ProjectId);

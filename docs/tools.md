@@ -59,6 +59,8 @@ Reads the content of a file by its ID. Works on any file regardless of archive s
 }
 ```
 
+*Part of a text file* — with `startLine` (the first line, counting from 1) and/or `lineCount` (at most that many lines), `content` holds only those lines, and the result also has `startLine`, `endLine` and `totalLines`. A `startLine` past the end gives empty content.
+
 *PNG, JPEG, GIF, WebP images* — a text block with the metadata below, followed by an MCP `image` content block carrying the file's bytes. *Audio files* — the same, with an `audio` content block.
 ```json
 {
@@ -118,6 +120,35 @@ Replaces the full content of an existing file. Works on any file in the Briefcas
   "name": "notes.txt",
   "size": 99,
   "lastModified": "2026-04-27T11:00:00Z"
+}
+```
+
+---
+
+### `edit_file`
+
+Changes parts of an existing text file by replacing exact text, so a small change to a large file doesn't need the whole content. Works on archived files too.
+
+**Parameters:**
+- `id` — the GUID returned by `list_files` or `create_file`
+- `edits` — the replacements, applied in order, each to the result of the one before:
+  - `oldText` — the exact text to replace, including spaces and line breaks. It must occur exactly once, unless `replaceAll` is true.
+  - `newText` — the text to put in its place. Empty deletes `oldText`.
+  - `replaceAll` *(optional)* — replace every occurrence. Default `false`.
+- `ifUnmodifiedSince` *(optional)* — the `lastModified` value from when the file was read. If the file has changed since, the edit is refused with `"conflict": true`.
+
+If any edit can't be applied, nothing is written and the error names the edit.
+
+The file keeps its encoding and line endings: an edit written with `\n` also matches a file that uses `\r\n` throughout. In a file that mixes the two, the text has to match exactly. Binary files are refused, and so is text that is neither UTF-8 nor marked as UTF-16/32, because rewriting it could damage other characters.
+
+**Returns:**
+```json
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "name": "notes.txt",
+  "size": 104,
+  "lastModified": "2026-04-27T11:30:00Z",
+  "replacements": 1
 }
 ```
 

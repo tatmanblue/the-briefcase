@@ -27,9 +27,10 @@ All V1, V1.1, V1.2, and V1.3 features are implemented and the project builds cle
 
 ## Implemented
 - `list_files` MCP tool — returns file IDs, names, sizes, last-modified timestamps, project association, archive state, `mimeType`, and `kind`. No file system paths are exposed. Supports optional `limit`, `sort`, `project`, `unassigned`, `includeArchived`, and `archivedOnly` filters. Server-side default limit is controlled by `BRIEFCASE_LIST_DEFAULT_LIMIT`. Archived files are excluded by default.
-- `read_file` MCP tool — returns file content plus metadata (incl. `mimeType`, `kind`) by GUID. Text files return text; PNG/JPEG/GIF/WebP images return an MCP image content block; audio returns an audio block; other binaries return metadata only (`contentOmitted: true`). Works regardless of archive state.
+- `read_file` MCP tool — returns file content plus metadata (incl. `mimeType`, `kind`) by GUID. Text files return text; PNG/JPEG/GIF/WebP images return an MCP image content block; audio returns an audio block; other binaries return metadata only (`contentOmitted: true`). Optional `startLine`/`lineCount` return part of a text file. Works regardless of archive state.
 - `create_file` MCP tool — agents supply a filename and content; the file is written to `BRIEFCASE_NEW_PATH` and registered immediately. Optionally associates with a project via `projectId`. Optional `encoding` (`text`|`base64`); text content is refused for binary file types.
 - `update_file` MCP tool — agents supply a GUID and new content; the entire file is replaced in-place. Optional `encoding` (`text`|`base64`); text content is refused for binary file types. Works regardless of archive state.
+- `edit_file` MCP tool — agents supply a GUID and a list of `{oldText, newText, replaceAll}`; each `oldText` must occur exactly once unless `replaceAll` is set. All edits succeed or nothing is written. Keeps the file's encoding and line endings (`TextEditor`); refuses binary files and text that isn't UTF-8 or marked UTF-16/32. Optional `ifUnmodifiedSince` guards against changes since the file was read.
 - `search_files` MCP tool — searches file names and/or content (`.md`/`.txt` only). Supports `query`, `searchIn`, `matchMode`, `limit`, `sort`, `project`, `unassigned`, `includeArchived`, `archivedOnly`. Archived files are excluded by default.
 - `archive_file` MCP tool — marks a file as archived; excluded from listings and searches by default. File remains readable and project association is preserved.
 - `unarchive_file` MCP tool — restores an archived file to active status.
@@ -75,11 +76,11 @@ Copy `src/Briefcase/.env.example` to `src/Briefcase/.env` to configure locally.
   - `Registry/` — `FileRegistry`, `RegistryEntry`, `ProjectRegistry`, `ProjectEntry`
   - `Watching/` — `FileWatcher`, `FileChangedEventArgs`
   - `Notifications/` — `NotificationDispatcher`
-  - `Services/` — `FileQueryService`, `FileContentService`, `FileOperationsService`; `Content/` (`ContentRenderer`, `FileTypeClassifier`), `Shell/` (`IShellService` + per-OS), `Trash/` (`ITrashService` + per-OS)
+  - `Services/` — `FileQueryService`, `FileContentService`, `FileOperationsService`; `Content/` (`ContentRenderer`, `FileTypeClassifier`, `TextEditor`), `Shell/` (`IShellService` + per-OS), `Trash/` (`ITrashService` + per-OS)
   - `Web/` — Blazor components and `FileContentEndpoint`
   - `Search/` — `SearchCache`, `SearchCacheEntry`
   - `Reindex/` — `ReindexService`
-  - `Tools/` — `ListFilesTool`, `ReadFileTool`, `CreateFileTool`, `UpdateFileTool`, `SearchFilesTool`, `ReindexTool`, `ArchiveFileTool`, `UnarchiveFileTool`, `CreateProjectTool`, `ListProjectsTool`, `GetProjectTool`, `AddFileToProjectTool`, `RemoveFileFromProjectTool`, `UpdateProjectTool`, `DeleteProjectTool`
+  - `Tools/` — `ListFilesTool`, `ReadFileTool`, `CreateFileTool`, `UpdateFileTool`, `EditFileTool`, `SearchFilesTool`, `ReindexTool`, `ArchiveFileTool`, `UnarchiveFileTool`, `CreateProjectTool`, `ListProjectsTool`, `GetProjectTool`, `AddFileToProjectTool`, `RemoveFileFromProjectTool`, `UpdateProjectTool`, `DeleteProjectTool`
 - `docs/`: Documentation for the project.
 
 # Technology
